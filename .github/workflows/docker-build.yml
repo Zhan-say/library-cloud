@@ -1,0 +1,55 @@
+name: Docker Image CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TAG: library-cloud:zhansaya-${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ env.IMAGE_TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Inspect image
+        run: |
+          docker image ls library-cloud
+          docker image inspect "$IMAGE_TAG" --format 'Size: {{.Size}} bytes, Created: {{.Created}}'
+
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 8000:8000 "$IMAGE_TAG"
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo
+              echo "Smoke test passed"
+              curl -fsS http://127.0.0.1:8000/
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs smoke
+          exit 1
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f smoke || true
