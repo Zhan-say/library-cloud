@@ -17,10 +17,10 @@ jobs:
         uses: helm/kind-action@v1.14.0
 
       - name: Build Docker image
-        run: docker build -t library-cloud:lab13 .
+        run: docker build -t library-cloud:final .
 
       - name: Load image into kind
-        run: kind load docker-image library-cloud:lab13 --name chart-testing
+        run: kind load docker-image library-cloud:final --name chart-testing
 
       - name: Apply Kubernetes manifests
         run: kubectl apply -f k8s/
