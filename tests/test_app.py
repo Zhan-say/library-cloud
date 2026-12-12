@@ -28,3 +28,10 @@ def test_book_not_found():
     response = client.get("/books/999")
     assert response.status_code == 404
     assert response.get_json()["error"] == "book not found"
+
+
+def test_version():
+    client = app.test_client()
+    response = client.get("/version")
+    assert response.status_code == 200
+    assert "version" in response.get_json()
