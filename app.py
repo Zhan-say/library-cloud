@@ -24,6 +24,11 @@ def health():
     return jsonify(status="ok"), 200
 
 
+@app.get("/version")
+def version():
+    return jsonify(version=APP_VERSION, author="Zhansaya")
+
+
 @app.get("/books")
 def books():
     query = request.args.get("q", "").lower()
