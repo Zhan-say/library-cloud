@@ -122,3 +122,25 @@ python storage.py
 ```
 
 Файл `.env` добавлен в `.gitignore`, секреты в репозиторий не попадают. В GitHub Actions проверка идёт через workflow [storage-demo.yml](.github/workflows/storage-demo.yml): поднимается временное S3-хранилище (S3Mock), а ключи генерируются случайно при каждом запуске.
+
+## Docker и автоматическая сборка образа
+
+[![Docker Image CI](https://github.com/Zhan-say/library-cloud/actions/workflows/docker-build.yml/badge.svg)](https://github.com/Zhan-say/library-cloud/actions/workflows/docker-build.yml)
+
+Локальный запуск в контейнере:
+
+```bash
+docker build -t library-cloud:local .
+docker run -d -p 8000:8000 --name library library-cloud:local
+curl http://127.0.0.1:8000/health
+```
+
+Workflow [docker-build.yml](.github/workflows/docker-build.yml) запускается при push, pull request и вручную (workflow_dispatch):
+
+1. собирает образ через Docker Buildx с тегом `library-cloud:zhansaya-<номер запуска>` (в реестр не публикуется);
+2. проверяет, что образ есть на runner (`docker image inspect`);
+3. делает smoke-тест: запускает контейнер и проверяет `GET /health`.
+
+Для ускорения используется кэш слоёв BuildKit в GitHub Actions Cache.
+
+**Типовая ошибка:** в Dockerfile указан файл, которого нет в проекте (например `COPY main.py .`). Шаг Build image падает с ошибкой `"/main.py": not found`. Решение - проверить имя файла и .dockerignore.
