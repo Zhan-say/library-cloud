@@ -144,3 +144,41 @@ Workflow [docker-build.yml](.github/workflows/docker-build.yml) запускае
 Для ускорения используется кэш слоёв BuildKit в GitHub Actions Cache.
 
 **Типовая ошибка:** в Dockerfile указан файл, которого нет в проекте (например `COPY main.py .`). Шаг Build image падает с ошибкой `"/main.py": not found`. Решение - проверить имя файла и .dockerignore.
+
+## Автоматическое развёртывание (CD)
+
+Workflow [deploy.yml](.github/workflows/deploy.yml): при push в main сначала идут тесты, потом файлы передаются на сервер по SSH (scp), приложение запускается через `docker compose up -d --build` и проверяется `GET /health`. Pull request только прогоняет тесты и не разворачивает.
+
+> Ограничение: у меня нет сервера с публичным IP, поэтому в учебном варианте "сервером" выступает сам runner: на нём поднимается SSH-сервер с временным ключом, и деплой идёт на 127.0.0.1. Для настоящей ВМ нужно только поменять DEPLOY_HOST/DEPLOY_USER и перенести ключ в GitHub Secrets.
+
+## Kubernetes
+
+Каталог `k8s/`: `deployment.yaml` (3 реплики, readiness/liveness проверки /health, лимиты ресурсов) и `service.yaml` (ClusterIP, порт 80 -> 8000). Проверка в временном кластере kind - workflow [k8s-ci.yml](.github/workflows/k8s-ci.yml).
+
+## Infrastructure as Code
+
+Каталог `infra/`: Terraform создаёт учебный файл `generated/<env>-deployment.txt` с параметрами project, environment, replicas, owner. State и generated/ в git не попадают. Проверка - [terraform-check.yml](.github/workflows/terraform-check.yml).
+
+```bash
+cd infra
+terraform init
+terraform plan
+terraform apply
+terraform destroy
+```
+
+## Итоговый CI/CD pipeline
+
+[![Final CI/CD](https://github.com/Zhan-say/library-cloud/actions/workflows/final-ci.yml/badge.svg)](https://github.com/Zhan-say/library-cloud/actions/workflows/final-ci.yml)
+
+| Job | Что делает |
+|---|---|
+| unit-tests | устанавливает зависимости и запускает pytest |
+| iac-check | terraform fmt -check, init, validate |
+| k8s-smoke | только если предыдущие успешны: сборка образа, kind, развёртывание и проверка /health |
+
+Пример ответа /health: `{"status": "ok"}`
+
+Ограничения: кластер kind создаётся только на время запуска workflow, это проверка, а не постоянное размещение. Данные каталога хранятся в коде.
+
+**Текущая версия: 1.1.0**
