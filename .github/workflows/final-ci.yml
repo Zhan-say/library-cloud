@@ -1,0 +1,71 @@
+name: Final cloud project CI/CD
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run tests
+        run: python -m pytest -q
+
+  iac-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v4
+      - name: Terraform formatting
+        run: terraform fmt -check -recursive
+      - name: Terraform init
+        run: terraform init -backend=false -input=false
+      - name: Terraform validate
+        run: terraform validate -no-color
+
+  k8s-smoke:
+    needs: [unit-tests, iac-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create kind cluster
+        uses: helm/kind-action@v1.14.0
+      - name: Build Docker image
+        run: docker build -t library-cloud:final .
+      - name: Load Docker image
+        run: kind load docker-image library-cloud:final --name chart-testing
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/library-cloud --timeout=180s
+          kubectl get pods -o wide
+      - name: Smoke test
+        run: |
+          kubectl port-forward svc/library-cloud 18080:80 > /tmp/pf.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/pf.log
+          exit 1
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get all || true
+          kubectl describe deployment library-cloud || true
+          kubectl logs deployment/library-cloud --tail=50 || true
