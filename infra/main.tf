@@ -14,5 +14,6 @@ resource "local_file" "deployment_info" {
     project=${var.project_name}
     environment=${var.environment}
     replicas=${var.replicas}
+    owner=${var.owner}
   EOT
 }
