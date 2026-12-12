@@ -17,7 +17,7 @@ variable "environment" {
 variable "replicas" {
   description = "Планируемое число реплик"
   type        = number
-  default     = 2
+  default     = 3
   validation {
     condition     = var.replicas >= 1 && var.replicas <= 5
     error_message = "Количество реплик должно быть от 1 до 5."
