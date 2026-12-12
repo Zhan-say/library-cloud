@@ -84,3 +84,23 @@ ss -ltnp | grep 8000
 ```
 
 С хост-компьютера: http://127.0.0.1:8080/books (через проброс порта VirtualBox).
+
+## Автоматические проверки
+
+[![CI](https://github.com/Zhan-say/library-cloud/actions/workflows/ci.yml/badge.svg)](https://github.com/Zhan-say/library-cloud/actions/workflows/ci.yml)
+
+При каждом **push** и **pull request** GitHub Actions запускает workflow [ci.yml](.github/workflows/ci.yml):
+
+1. устанавливает зависимости из `requirements-dev.txt`;
+2. проверяет код линтером **flake8**;
+3. запускает тесты **pytest** (папка `tests/`).
+
+Проверка идёт на двух версиях Python - 3.11 и 3.12 (strategy.matrix).
+
+Локальная проверка:
+
+```bash
+pip install -r requirements-dev.txt
+flake8 .
+python -m pytest -v
+```
