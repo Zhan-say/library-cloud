@@ -1,0 +1,53 @@
+name: Terraform demo (init, plan, apply, destroy)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/terraform-demo.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: terraform version
+        run: terraform version
+      - name: terraform fmt
+        run: terraform fmt
+      - name: terraform init
+        run: terraform init
+      - name: terraform validate
+        run: terraform validate
+      - name: terraform plan
+        run: terraform plan
+      - name: terraform apply
+        run: terraform apply -auto-approve
+      - name: Check generated file
+        run: |
+          terraform output deployment_file
+          cat generated/dev-deployment.txt
+      - name: Plan again (no changes expected)
+        run: terraform plan
+      - name: Change replicas to 3 and apply
+        run: |
+          sed -i 's/default     = 2/default     = 3/' variables.tf
+          terraform plan
+          terraform apply -auto-approve
+          cat generated/dev-deployment.txt
+      - name: terraform destroy
+        run: |
+          terraform plan -destroy
+          terraform destroy -auto-approve
+          ls -la generated/ || true
+      - name: Show lock file
+        run: cat .terraform.lock.hcl
