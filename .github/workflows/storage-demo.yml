@@ -1,0 +1,44 @@
+name: Storage demo (MinIO)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "storage.py"
+      - "config.py"
+      - ".github/workflows/storage-demo.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Generate temporary credentials
+        run: |
+          KEY="lab$(openssl rand -hex 6)"
+          SECRET="$(openssl rand -hex 16)"
+          echo "::add-mask::$SECRET"
+          echo "S3_ACCESS_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "S3_SECRET_KEY=$SECRET" >> "$GITHUB_ENV"
+      - name: Start MinIO (S3-compatible storage)
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$S3_ACCESS_KEY" -e MINIO_ROOT_PASSWORD="$S3_SECRET_KEY" \
+            minio/minio server /data
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:9000/minio/health/live && break
+            sleep 1
+          done
+      - name: Upload, list, download
+        env:
+          S3_ENDPOINT: http://localhost:9000
+          S3_BUCKET: library-catalog
+        run: python storage.py
