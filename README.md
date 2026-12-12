@@ -59,3 +59,28 @@ python app.py
 ## Автор
 
 Дюсембек Жансая, группа ИСР262ДК
+
+## Развертывание на виртуальной машине
+
+ВМ: Ubuntu Server 22.04 (VirtualBox), 2 CPU, 2 ГБ RAM, 20 ГБ диск, сеть NAT с пробросом порта 8080 -> 8000.
+
+```bash
+sudo apt update
+sudo apt install -y git python3-venv python3-pip
+git clone https://github.com/Zhan-say/library-cloud.git
+cd library-cloud
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export APP_VERSION=1.0.0
+python app.py
+```
+
+Проверка на самой ВМ (во втором терминале):
+
+```bash
+curl http://127.0.0.1:8000/health
+ss -ltnp | grep 8000
+```
+
+С хост-компьютера: http://127.0.0.1:8080/books (через проброс порта VirtualBox).
