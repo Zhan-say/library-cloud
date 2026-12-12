@@ -1,0 +1,53 @@
+name: Kubernetes integration test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-kind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1.14.0
+
+      - name: Build Docker image
+        run: docker build -t library-cloud:lab13 .
+
+      - name: Load image into kind
+        run: kind load docker-image library-cloud:lab13 --name chart-testing
+
+      - name: Apply Kubernetes manifests
+        run: kubectl apply -f k8s/
+
+      - name: Wait for Deployment
+        run: kubectl rollout status deployment/library-cloud --timeout=180s
+
+      - name: Inspect resources
+        run: |
+          kubectl get pods -o wide
+          kubectl get service library-cloud
+
+      - name: HTTP smoke test
+        run: |
+          kubectl port-forward service/library-cloud 18080:80 > /tmp/pf.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/pf.log
+          exit 1
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -o wide || true
+          kubectl describe deployment library-cloud || true
+          kubectl logs deployment/library-cloud --all-containers --tail=60 || true
