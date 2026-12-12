@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: library-cloud:lab13
+          image: library-cloud:final
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
