@@ -38,6 +38,8 @@ jobs:
           kubectl port-forward service/library-cloud 18080:80 > /tmp/pf.log 2>&1 &
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:18080/health; then
+              echo
+              curl -fsS http://127.0.0.1:18080/version
               exit 0
             fi
             sleep 2
