@@ -1,0 +1,68 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: 127.0.0.1
+      DEPLOY_USER: runner
+      DEPLOY_DIR: /home/runner/library-cloud-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare training SSH server
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openssh-server > /dev/null
+          ssh-keygen -t ed25519 -N "" -f ~/.ssh/deploy_key -q
+          cat ~/.ssh/deploy_key.pub >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          sudo systemctl start ssh
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          echo "SSH server is ready"
+
+      - name: Copy project to server
+        run: |
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p $DEPLOY_DIR"
+          scp -i ~/.ssh/deploy_key -r app.py requirements.txt Dockerfile .dockerignore compose.yaml \
+            "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/"
+
+      - name: Start with Docker Compose
+        run: |
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd $DEPLOY_DIR && docker compose up -d --build && docker compose ps"
+
+      - name: Check /health
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "http://$DEPLOY_HOST:8000/health"; then
+              echo
+              curl -fsS "http://$DEPLOY_HOST:8000/version"
+              echo
+              exit 0
+            fi
+            sleep 2
+          done
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "cd $DEPLOY_DIR && docker compose logs"
+          exit 1
